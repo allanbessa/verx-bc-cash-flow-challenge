@@ -2,6 +2,7 @@
 
 ## 1. Capacidades de negócio
 
+O comerciante precisa registrar suas movimentações e acompanhar a posição financeira ao longo dos dias. Identifiquei três capacidades para atender a essa necessidade: gestão dos lançamentos, consolidação e consulta financeira.
 ```mermaid
 flowchart TD
     A["Gestão do fluxo de caixa"]
@@ -36,6 +37,8 @@ flowchart TD
 | Consulta financeira | Disponibilizar a posição financeira consolidada ao comerciante. | RF05 |
 
 ## 2. Domínios funcionais
+
+As três capacidades podem ser atendidas por dois domínios. O primeiro é responsável pelo histórico dos lançamentos; o segundo, pela apuração e consulta do saldo. Não vejo necessidade de um domínio exclusivo para consulta financeira neste cenário.
 
 ```mermaid
 flowchart TB
@@ -74,17 +77,17 @@ A separação dos domínios considera a necessidade de manter o registro de lan�
 
 | Alternativa | Benefícios | Limitações |
 |---|---|---|
-| Monólito tradicional | Simplicidade e menor custo operacional. | Maior compartilhamento de recursos e falhas. |
+| Monólito tradicional | Implantação e operação mais simples. | Maior compartilhamento de recursos e impacto de falhas. |
 | Monólito modular | Separação lógica das responsabilidades. | Implantação conjunta e menor isolamento de falhas. |
-| Microsserviços | Independência operacional e de escalabilidade. | Maior complexidade de integração e operação. |
+| Microsserviços | Implantação e dimensionamento independentes. | Mais esforço de integração e operação. |
 
 ### 3.2. Arquitetura proposta
 
-Com ênfase nos requisitos RNF01 (Resiliência), RNF02 (Escalabilidade) e RNF03 (Confiabilidade), sugere-se uma arquitetura composta por dois serviços independentes, com persistência segregada e comunicação assíncrona orientada a eventos (EDA).
+O ponto determinante para a escolha da arquitetura não foi o pico de 50 requisições por segundo. Esse volume, por si só, não justificaria uma arquitetura distribuída. O que pesou na decisão foi a necessidade de continuar registrando lançamentos mesmo quando o consolidado estiver indisponível (RNF01).
 
-A separação permite dimensionar os serviços de forma independente, uma vez que o volume de consultas ao consolidado pode ser diferente do de lançamentos, como também, reduz o impacto a falhas. As movimentações não dependem da disponibilidade do serviço de consolidação.
+Os dois serviços independentes foram estabelecidos, cada um com sua base de dados, integrados por eventos (EDA). Dessa forma, a capacidade de cada serviço pode ser ajustada conforme sua demanda, sem que seja necessário escalar toda a aplicação (RNF02 e RNF03).
 
-Entretanto, essa arquitetura tem uma complexidade maior face à monolítica, devido a necessidade de assegurar a entrega dos eventos, a consistência entre bases de dados distintas e o monitoramento do processamento distribuído entre os serviços.
+Em contrapartida, teremos que lidar com a entrega dos eventos, a diferença temporária entre as bases e o monitoramento de uma aplicação distribuída. São responsabilidades que seriam mais simples em um monólito.
 
 ```mermaid
 block-beta
@@ -117,29 +120,25 @@ block-beta
     style BC fill:#e8eef5,color:#17365d,stroke:#a8bcd0
 ```
 
-A arquitetura será implantada na AWS, na região de São Paulo (sa-east-1), utilizando serviços gerenciados, com distribuição dos recursos entre duas zonas de disponibilidade.
+A arquitetura será implantada na AWS, na região de São Paulo (sa-east-1) com serviços gerenciados, distribuição dos recursos entre duas zonas de disponibilidade.
 
-A visão de implantação e os componentes tecnológicos estão representados no [Diagrama de Deployment](diagrams/images/deployment.svg).
+Visão de implantação e componentes tecnológicos: [Diagrama de Deployment](diagrams/images/deployment.svg).
 
 ## 4. Integração entre serviços
 
 ### 4.1. Comunicação assíncrona
 
-A comunicação entre os serviços será assíncrona por meio de mensageria a fim de evitar que os lançamentos dependam da disponibilidade do consolidado (RNF01).
+O serviço de lançamentos não precisa aguardar a atualização do saldo para confirmar uma operação. A comunicação com o consolidado ocorrerá por meio de uma fila Amazon SQS Standard.
 
-Em caso de indisponibilidade do consolidado, os eventos pendentes deverão ser preservados para processamento após o restabelecimento do serviço (RNF09).
-
-Nesse sentido, poderão existir inconsistências eventuais por conta da diferença temporária entre os lançamentos registrados e o saldo consolidado.
+Caso o consolidado fique indisponível, os eventos pendentes poderão ser processados após o seu retorno. Durante esse intervalo, o comerciante poderá continuar registrando movimentações, mas o saldo apresentado poderá estar desatualizado (RNF01 e RNF09).
 
 ### 4.2. Confiabilidade na publicação de eventos
 
-A fim de evitar divergências entre a gravação de um lançamento e a publicação do respectivo evento, será adotado o padrão Transactional Outbox.
+Existe um risco entre a gravação do lançamento e a publicação do evento. Se o lançamento for confirmado e o evento não for publicado, o saldo consolidado ficará incorreto até que a situação seja tratada.
 
-O lançamento e o evento serão persistidos na mesma transação. Um processo independente será responsável pela publicação dos eventos pendentes na mensageria.
+Portanto, o Transactional Outbox foi adotado. O lançamento e o evento correspondente são gravados na mesma transação. Um publicador do serviço de lançamentos lê os eventos pendentes e os envia à fila. Se a publicação falhar, o evento permanece na Outbox para nova tentativa.
 
-Em caso de falha na publicação, o evento permanecerá armazenado para uma nova tentativa.
-
-A adoção desse padrão contribui para o atendimento dos requisitos RNF01 (Resiliência), RNF04 (Integridade) e RNF09 (Recuperabilidade), tendo como contrapartida a necessidade de manter uma tabela de eventos e um processo responsável pela publicação.
+A solução exige uma tabela adicional e um processo de publicação, mas evita depender da disponibilidade da mensageria no momento da gravação do lançamento (RNF04).
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "stepBefore", "nodeSpacing": 50, "rankSpacing": 50}}}%%
@@ -178,35 +177,25 @@ flowchart TD
 
 ### 4.3. Idempotência
 
-No cenário de repetição de requisições e reentrega de eventos, serão adotados mecanismos de idempotência nos dois serviços.
+A duplicidade pode ocorrer tanto na API de lançamentos quanto no consumo dos eventos. Por exemplo, uma requisição pode ser repetida após um timeout, mesmo que o lançamento já tenha sido registrado. Para esse caso, será utilizada uma chave de idempotência.
 
-No serviço de lançamentos, será utilizada uma chave de idempotência para identificar requisições repetidas e evitar registros financeiros duplicados.
-
-No serviço de consolidação, cada evento terá um identificador único. O registro do evento processado e a atualização do saldo ocorrerão na mesma transação, evitando que uma nova entrega altere o saldo novamente.
+No consolidado, o controle será feito pelo identificador único do evento. A atualização do saldo e o registro desse identificador ocorrerão na mesma transação. Se o evento chegar novamente, não deverá produzir um novo efeito financeiro.
 
 Essa abordagem contribui para o atendimento do RNF04 (Integridade) e para a mitigação dos riscos R03 (Duplicidade Registros) e R05 (Divergência Lançamentos).
 
 ### 4.4. Consistência eventual
 
-A comunicação assíncrona entre os serviços admite uma diferença temporária entre os lançamentos registrados e o saldo consolidado.
+Como não há movimentação efetiva de dinheiro neste cenário, considera-se aceitável uma pequena diferença de tempo entre o registro de um lançamento e a sua consolidação. A proposta inicial é de até 5 segundos em condições normais de operação (RNF06).
 
-Considerando que a solução tem como finalidade o controle financeiro, sem movimentação efetiva de dinheiro, entende-se que essa defasagem pode ser aceitável para o negócio.
-
-Adota-se como meta inicial um intervalo de até 5 segundos para atualização do consolidado em condições normais de operação (RNF06).
-
-Para evitar interpretações incorretas do saldo, o relatório deverá apresentar a data e hora da última atualização do consolidado.
-
-Em situações de indisponibilidade, a atualização ocorrerá após a recuperação do serviço e o processamento dos eventos pendentes.
+O relatório deverá informar a data e hora da última atualização. Se houver indisponibilidade, o saldo será atualizado à medida que os eventos pendentes forem processados após a recuperação do serviço.
 
 ### 4.5. Retentativas e reprocessamento
 
-Falhas transitórias no processamento dos eventos serão tratadas por meio de retentativas automáticas, com intervalos progressivos entre as tentativas (backoff), evitando sobrecarregar os serviços durante uma falha.
+Nem toda falha de processamento requer intervenção manual. Para erros transitórios, serão feitas novas tentativas com intervalos progressivos (backoff). Isso evita insistir continuamente em um serviço que está com problemas.
 
-Eventos com falhas persistentes serão encaminhados para uma Dead Letter Queue (DLQ), permitindo a análise da causa e posterior reprocessamento.
+Caso o limite de tentativas seja excedido, a mensagem será encaminhada à Dead Letter Queue (DLQ). A causa da falha deverá ser analisada antes do reprocessamento, mantendo os controles de idempotência.
 
-O reprocessamento deverá respeitar os controles de idempotência, evitando duplicidade de informações financeiras.
-
-Essa abordagem atende aos requisitos RNF04 (Integridade) e RNF09 (Recuperabilidade) e contribui para a mitigação dos riscos R03 (Duplicidade Registros) e R05 (Divergência Lançamentos).
+O objetivo é recuperar o processamento sem perder registros nem contabilizar uma movimentação duas vezes (RNF04 e RNF09; riscos R03 e R05).
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "stepBefore", "nodeSpacing": 35, "rankSpacing": 35}}}%%
@@ -241,78 +230,49 @@ flowchart TB
 
 ### 5.1. Identidade e controle de acesso
 
-A autenticação será centralizada pelo Amazon Cognito (User Pool), utilizando OpenID Connect (OIDC) e OAuth 2.0 para autorização de acesso às APIs.
+O Amazon Cognito (User Pool) será o provedor de identidade, com OIDC para autenticação e OAuth 2.0 para autorização. Após a autenticação, o frontend utiliza o token de acesso JWT nas chamadas ao API Gateway (Regional REST API), que valida o token por meio do JWT Authorizer.
 
-O frontend utilizará o token de acesso JWT nas requisições ao Amazon API Gateway (Regional REST API), responsável pela validação dos tokens por meio do JWT Authorizer.
-
-As permissões deverão respeitar o princípio do menor privilégio, restringindo o acesso de usuários e serviços às operações necessárias.
+Tanto os usuários quanto os serviços terão apenas as permissões necessárias às suas responsabilidades, seguindo o princípio do menor privilégio.
 
 ### 5.2. Segurança das integrações
 
-A proteção dos endpoints públicos será realizada por meio do AWS WAF, utilizando uma Web ACL regional compartilhada entre o Amazon Cognito e o Amazon API Gateway.
+Os pontos de entrada públicos são o Cognito e o API Gateway. Para protegê-los, optei por uma Web ACL regional do AWS WAF, associada ao User Pool e ao estágio da REST API. A escolha de REST API, em vez de HTTP API, está relacionada à integração direta com o WAF.
 
-A escolha da REST API considera a integração nativa com o AWS WAF, apesar do maior custo em relação à HTTP API.
+Neste cenário, uma única Web ACL reduz o custo e o trabalho de administração. Porém, uma regra inadequada pode afetar tanto o login quanto o acesso às APIs. As regras precisam ser compatíveis com ambos e testadas antes de serem ativadas em produção.
 
-O acesso aos serviços será realizado por meio do VPC Link V2, integrado a um Application Load Balancer interno, evitando a exposição direta das aplicações à internet.
+O API Gateway acessa as aplicações por meio do VPC Link V2 e de um ALB interno. As aplicações e as bases ficam em sub-redes privadas, com Security Groups segregados. O acesso à mensageria também é restrito por permissões de serviço. As credenciais de um serviço não devem permitir acesso à base do outro.
 
-| Controle | Aplicação |
-|---|---|
-| TLS 1.2 ou superior | Criptografia das comunicações entre os componentes. |
-| AWS WAF | Proteção contra requisições maliciosas e acessos abusivos. |
-| API Gateway | Controle de acesso às APIs e limitação de requisições. |
-| VPC Link V2 | Integração privada entre o API Gateway e o balanceador interno. |
-| Segmentação de rede | Sub-redes privadas e Security Groups segregados. |
-| Credenciais segregadas | Cada serviço terá credenciais e permissões próprias. |
-| Validação de entrada | Validar os dados recebidos pelas APIs. |
-
-A utilização de uma única Web ACL reduz o custo e simplifica a administração das regras de segurança. Em contrapartida, as regras deverão ser compatíveis com os dois serviços protegidos e validadas antes da aplicação em produção.
+As comunicações utilizarão TLS 1.2 ou superior. O API Gateway também será utilizado para limitar requisições, enquanto as aplicações validarão os dados recebidos.
 
 ### 5.3. Proteção dos dados
 
-As bases de dados, backups e mensagens persistidas deverão ser criptografados em repouso, utilizando AES-256 ou mecanismo equivalente.
+Além da criptografia em trânsito, os dados das bases, backups e mensagens persistidas deverão ser criptografados em repouso (AES-256 ou equivalente).
 
-O AWS KMS será utilizado para o gerenciamento das chaves criptográficas e o AWS Secrets Manager para o gerenciamento das credenciais e segredos das aplicações.
-
-O acesso às chaves e credenciais deverá respeitar políticas de menor privilégio, segregação e rotação.
+O AWS KMS gerencia as chaves criptográficas e o Secrets Manager as credenciais e os segredos das aplicações. O acesso a esses recursos será segregado, com políticas de menor privilégio e rotação.
 
 ### 5.4. Privacidade e LGPD
 
-Considerando a finalidade da solução, deverão ser coletados apenas os dados pessoais necessários ao controle financeiro.
+Como a finalidade é o controle financeiro, não há motivo para coletar dados pessoais além dos necessários a essa atividade. Os prazos de retenção ainda precisam ser definidos conforme a finalidade do tratamento e as obrigações legais aplicáveis.
 
-| Medida | Objetivo |
-|---|---|
-| Minimização de dados | Evitar a coleta desnecessária de informações pessoais. |
-| Retenção de dados | Definir prazos conforme a finalidade e as obrigações legais aplicáveis. |
-| Proteção dos logs | Evitar a exposição de dados pessoais, tokens e credenciais. |
-| Auditoria | Rastrear acessos e operações sobre os registros financeiros. |
-| Exclusão ou anonimização | Atender às solicitações dos titulares, respeitando as obrigações legais de retenção. |
+Os logs não deverão expor informações pessoais, tokens ou credenciais. A auditoria deverá permitir rastrear os acessos e as operações sobre os lançamentos. Solicitações de exclusão ou anonimização deverão ser tratadas sem descumprir as obrigações legais de retenção.
 
-As medidas propostas contribuem para o atendimento do RNF07 (Segurança) e para a mitigação do risco R06 (Acesso indevido Dados).
+Os controles da seção 5 estão relacionados ao RNF07 e ao risco R06.
 
 ## 6. Escalabilidade e resiliência
 
-| Estratégia | Justificativa | Requisitos |
-|---|---|---|
-| Escalabilidade horizontal | Aumentar a capacidade de cada serviço conforme sua demanda, sem dimensionar toda a solução. | RNF02, RNF03 |
-| Balanceamento de carga | Distribuir as requisições entre as instâncias disponíveis. | RNF02, RNF03, RNF05 |
-| Redundância | Distribuir instâncias e recursos entre zonas de disponibilidade, reduzindo pontos únicos de falha. | RNF01, RNF09 |
-| Isolamento de recursos | Evitar que a sobrecarga do consolidado comprometa o serviço de lançamentos. | RNF01 |
-| Otimização de consultas | Utilizar saldos previamente consolidados e índices por data, evitando cálculos a cada requisição. | RNF02, RNF05 |
-| Backup e recuperação | Prever mecanismos de restauração dos dados e validar periodicamente sua recuperação. | RNF04, RNF09 |
+A proposta inicial é executar cada serviço no Amazon ECS com AWS Fargate, com duas tasks distribuídas entre duas zonas de disponibilidade. As imagens dos containers ficarão em repositórios privados do Amazon ECR.
 
-O dimensionamento deverá ser validado por testes de carga, considerando o pico de 50 requisições por segundo e o limite de 5% de falhas estabelecido no desafio.
+O ALB distribuirá as requisições entre as tasks disponíveis. Cada serviço poderá escalar horizontalmente conforme sua carga, evitando que a demanda de consultas ao consolidado determine o dimensionamento dos lançamentos. As bases Amazon RDS PostgreSQL são independentes, ambas com configuração Multi-AZ. A rede terá sub-redes privadas para as aplicações e os bancos, Security Groups segregados e saída controlada via NAT Gateways.
 
-Os serviços serão executados em containers por meio do Amazon ECS com AWS Fargate, inicialmente com duas tasks por serviço, distribuídas entre duas zonas de disponibilidade.
+No consolidado, a consulta deverá utilizar o saldo já apurado e índices por data, em vez de recalcular as movimentações a cada requisição. Também será necessário prever backups e testar periodicamente a restauração dos dados.
 
-As imagens dos containers serão armazenadas em repositórios privados no Amazon ECR.
-
-A persistência será realizada em dois bancos Amazon RDS PostgreSQL independentes, com configuração Multi-AZ.
-
-A infraestrutura utilizará sub-redes privadas para as aplicações e bancos de dados, Security Groups segregados e saída controlada por meio de NAT Gateways.
+A redundância entre zonas reduz o impacto de falhas locais, mas não cobre a indisponibilidade de toda a região. As duas tasks por serviço são um ponto de partida, não uma capacidade comprovada. A validação deverá considerar o pico de 50 requisições por segundo e o limite de 5% de falhas do desafio, além das metas de latência e dos cenários de recuperação (RNF01 a RNF05 e RNF09, conforme aplicável).
 
 ## 7. Monitoramento e observabilidade
 
-O monitoramento deverá permitir a identificação de falhas, problemas de desempenho e divergências no processamento dos lançamentos.
+Além de saber se as APIs estão disponíveis, é importante identificar se o saldo está sendo atualizado. Uma API de consulta pode responder normalmente mesmo com eventos acumulados na Outbox ou na fila.
+
+O Amazon CloudWatch centralizará logs, métricas, dashboards e alertas, incluindo os bloqueios do WAF e os erros do API Gateway. Os serviços deverão emitir logs estruturados e informações de rastreamento distribuído, usando identificadores de correlação para acompanhar os lançamentos durante o processamento.
 
 | Indicador | Meta ou condição de alerta |
 |---|---|
@@ -325,12 +285,6 @@ O monitoramento deverá permitir a identificação de falhas, problemas de desem
 | Mensagens pendentes na mensageria | Crescimento contínuo da fila. |
 | Mensagens na DLQ | Presença de eventos não processados. |
 | Consumo de recursos | Saturação de CPU, memória ou conexões. |
-
-O Amazon CloudWatch será utilizado para centralização dos logs, métricas, dashboards e alertas operacionais, incluindo o acompanhamento das requisições bloqueadas pelo AWS WAF e dos erros registrados no API Gateway.
-
-Os serviços deverão disponibilizar logs estruturados, métricas e rastreamento distribuído, utilizando identificadores de correlação para acompanhar o processamento dos lançamentos.
-
-Essa estratégia atende ao RNF08 (Observabilidade) e auxilia na verificação dos demais requisitos não funcionais.
 
 ## 8. Estimativa de custos
 
