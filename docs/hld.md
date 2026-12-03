@@ -117,6 +117,10 @@ block-beta
     style BC fill:#e8eef5,color:#17365d,stroke:#a8bcd0
 ```
 
+A arquitetura será implantada na AWS, na região de São Paulo (sa-east-1), utilizando serviços gerenciados, com distribuição dos recursos entre duas zonas de disponibilidade.
+
+A visão de implantação e os componentes tecnológicos estão representados no [Diagrama de Deployment](diagrams/images/deployment.svg).
+
 ## 4. Integração entre serviços
 
 ### 4.1. Comunicação assíncrona
@@ -237,25 +241,45 @@ flowchart TB
 
 ### 5.1. Identidade e controle de acesso
 
-A autenticação será centralizada por meio de um provedor de identidade (IdP), utilizando OpenID Connect (OIDC) e OAuth 2.0 para autorização de acesso às APIs.
+### 5.1. Identidade e controle de acesso
+
+A autenticação será centralizada pelo Amazon Cognito (User Pool), utilizando OpenID Connect (OIDC) e OAuth 2.0 para autorização de acesso às APIs.
+
+O frontend utilizará o token de acesso JWT nas requisições ao Amazon API Gateway (Regional REST API), responsável pela validação dos tokens por meio do JWT Authorizer.
 
 As permissões deverão respeitar o princípio do menor privilégio, restringindo o acesso de usuários e serviços às operações necessárias.
 
 ### 5.2. Segurança das integrações
 
+### 5.2. Segurança das integrações
+
+A proteção dos endpoints públicos será realizada por meio do AWS WAF, utilizando uma Web ACL regional compartilhada entre o Amazon Cognito e o Amazon API Gateway.
+
+A escolha da REST API considera a integração nativa com o AWS WAF, apesar do maior custo em relação à HTTP API.
+
+O acesso aos serviços será realizado por meio do VPC Link V2, integrado a um Application Load Balancer interno, evitando a exposição direta das aplicações à internet.
+
 | Controle | Aplicação |
 |---|---|
 | TLS 1.2 ou superior | Criptografia das comunicações entre os componentes. |
+| AWS WAF | Proteção contra requisições maliciosas e acessos abusivos. |
 | API Gateway | Controle de acesso às APIs e limitação de requisições. |
-| Segmentação de rede | Restringir o acesso direto às bases de dados e à mensageria. |
+| VPC Link V2 | Integração privada entre o API Gateway e o balanceador interno. |
+| Segmentação de rede | Sub-redes privadas e Security Groups segregados. |
 | Credenciais segregadas | Cada serviço terá credenciais e permissões próprias. |
 | Validação de entrada | Validar os dados recebidos pelas APIs. |
+
+A utilização de uma única Web ACL reduz o custo e simplifica a administração das regras de segurança. Em contrapartida, as regras deverão ser compatíveis com os dois serviços protegidos e validadas antes da aplicação em produção.
+
+### 5.3. Proteção dos dados
 
 ### 5.3. Proteção dos dados
 
 As bases de dados, backups e mensagens persistidas deverão ser criptografados em repouso, utilizando AES-256 ou mecanismo equivalente.
 
-As chaves de criptografia e credenciais deverão ser gerenciadas por serviços específicos, com controle de acesso e política de rotação.
+O AWS KMS será utilizado para o gerenciamento das chaves criptográficas e o AWS Secrets Manager para o gerenciamento das credenciais e segredos das aplicações.
+
+O acesso às chaves e credenciais deverá respeitar políticas de menor privilégio, segregação e rotação.
 
 ### 5.4. Privacidade e LGPD
 
@@ -284,11 +308,17 @@ As medidas propostas contribuem para o atendimento do RNF07 (Segurança) e para 
 
 O dimensionamento deverá ser validado por testes de carga, considerando o pico de 50 requisições por segundo e o limite de 5% de falhas estabelecido no desafio.
 
+Os serviços serão executados em containers por meio do Amazon ECS com AWS Fargate, inicialmente com duas tasks por serviço, distribuídas entre duas zonas de disponibilidade.
+
+As imagens dos containers serão armazenadas em repositórios privados no Amazon ECR.
+
+A persistência será realizada em dois bancos Amazon RDS PostgreSQL independentes, com configuração Multi-AZ.
+
+A infraestrutura utilizará sub-redes privadas para as aplicações e bancos de dados, Security Groups segregados e saída controlada por meio de NAT Gateways.
+
 ## 7. Monitoramento e observabilidade
 
-O monitoramento deverá permitir a identificação de falhas,
-problemas de desempenho e divergências no processamento
-dos lançamentos.
+O monitoramento deverá permitir a identificação de falhas, problemas de desempenho e divergências no processamento dos lançamentos.
 
 | Indicador | Meta ou condição de alerta |
 |---|---|
@@ -302,6 +332,8 @@ dos lançamentos.
 | Mensagens na DLQ | Presença de eventos não processados. |
 | Consumo de recursos | Saturação de CPU, memória ou conexões. |
 
+O Amazon CloudWatch será utilizado para centralização dos logs, métricas, dashboards e alertas operacionais, incluindo o acompanhamento das requisições bloqueadas pelo AWS WAF e dos erros registrados no API Gateway.
+
 Os serviços deverão disponibilizar logs estruturados, métricas e rastreamento distribuído, utilizando identificadores de correlação para acompanhar o processamento dos lançamentos.
 
 Essa estratégia atende ao RNF08 (Observabilidade) e auxilia na verificação dos demais requisitos não funcionais.
@@ -314,33 +346,47 @@ Premissas de dimensionamento:
 
 - Ambiente de produção operando 24x7 (730 horas/mês).
 - Duas zonas de disponibilidade.
-- Duas instâncias de execução por serviço.
-- 0,5 vCPU e 1 GB de memória por instância.
+- Duas tasks Fargate por serviço.
+- 0,5 vCPU e 1 GB de memória por task.
 - Dois bancos PostgreSQL independentes (Multi-AZ).
 - 20 GB de armazenamento por banco.
 - Cenário inicial de 1 milhão de requisições às APIs por mês.
+- Até 100 mil requisições adicionais de autenticação por mês.
+- Uma Web ACL regional com 5 a 10 regras ou grupos de regras.
+- Entre 10 e 20 GB de imagens de containers no ECR.
+- Baixo volume de usuários, dentro da franquia gratuita
+  aplicável ao Amazon Cognito.
 
 | Recurso | Tecnologia | Custo mensal (USD) |
 |---|---|---:|
 | Processamento | ECS + Fargate | 124 |
 | Persistência | RDS PostgreSQL (db.t4g.small) | 220 - 240 |
 | Mensageria | SQS + DLQ | 2 - 8 |
-| Exposição das APIs | API Gateway | 3 - 6 |
+| Exposição das APIs | API Gateway Regional REST API | 4,25 |
 | Balanceamento | Application Load Balancer | 30 - 45 |
 | Rede | NAT Gateway (2 unidades) | 145 - 160 |
-| Identidade | Cognito (baixo volume de usuários) | 0 |
-| Observabilidade | CloudWatch | 20 - 40 |
+| Identidade | Amazon Cognito | 0 |
+| Observabilidade | Amazon CloudWatch | 20 - 40 |
 | Segurança | KMS + Secrets Manager | 5 - 15 |
+| Proteção das aplicações | AWS WAF + Web ACL | 11 - 16 |
+| Registro de containers | Amazon ECR | 1 - 2 |
 | Transferência de dados e custos complementares | AWS | 5 - 20 |
-| **Total estimado** | | **554 - 658** |
+| **Total estimado (aproximado)** | | **567 - 675** |
 
 Não estão previstos custos adicionais de licenciamento de software proprietário.
 
-Os valores são referenciais, considerando preços sob demanda consultados em dezembro de 2026, sem impostos, descontos contratuais ou custos de suporte.
+Os valores são referenciais, considerando preços sob demanda e premissas de dimensionamento de dezembro de 2026, sem impostos, descontos contratuais ou custos de suporte.
+
+Não foram considerados custos de hospedagem do frontend ou funcionalidades premium de segurança.
 
 O dimensionamento deverá ser validado por testes de capacidade e revisto conforme o volume real de utilização.
 
-Referência: https://calculator.aws/
+Referências:
+
+- https://calculator.aws/
+- https://aws.amazon.com/api-gateway/pricing/
+- https://aws.amazon.com/waf/pricing/
+- https://aws.amazon.com/ecr/pricing/
 
 ## 9. Considerações operacionais e evolução
 
