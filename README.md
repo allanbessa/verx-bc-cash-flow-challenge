@@ -30,7 +30,7 @@ Arquitetura de Implantação
 |---|---|---|
 | C4 - Contexto | [SVG](docs/diagrams/images/c4-context.svg) | [DSL](docs/diagrams/workspace.dsl) |
 | C4 - Containers | [SVG](docs/diagrams/images/c4-containers.svg) | [DSL](docs/diagrams/workspace.dsl) |
-| Sequência | [Markdown](docs/diagrams/images/sequencia.svg) | [Markdown](docs/diagrams/sequencia.md) |
+| Sequência | [SVG](docs/diagrams/images/sequencia.svg) | [Markdown](docs/diagrams/sequencia.md) |
 | Infraestrutura AWS | [SVG](docs/diagrams/images/deployment.svg) | [Draw.io](docs/diagrams/deployment.drawio) |
 
 ## Estratégia de validação
