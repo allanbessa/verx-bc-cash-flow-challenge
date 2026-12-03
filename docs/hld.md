@@ -2,7 +2,7 @@
 
 ## 1. Capacidades de negócio
 
-O comerciante precisa registrar suas movimentações e acompanhar a posição financeira ao longo dos dias. Identifiquei três capacidades para atender a essa necessidade: gestão dos lançamentos, consolidação e consulta financeira.
+O comerciante precisa registrar suas movimentações e acompanhar a posição financeira ao longo dos dias. Três capacidades foram identificadas para atender a essa necessidade: gestão dos lançamentos, consolidação e consulta financeira.
 ```mermaid
 flowchart TD
     A["Gestão do fluxo de caixa"]
@@ -38,7 +38,7 @@ flowchart TD
 
 ## 2. Domínios funcionais
 
-As três capacidades podem ser atendidas por dois domínios. O primeiro é responsável pelo histórico dos lançamentos; o segundo, pela apuração e consulta do saldo. Não vejo necessidade de um domínio exclusivo para consulta financeira neste cenário.
+As três capacidades podem ser atendidas por dois domínios. O primeiro é responsável pelo histórico dos lançamentos e o segundo pela apuração e consulta do saldo. Um domínio exclusivo para consulta financeira neste cenário foi desconsiderado.
 
 ```mermaid
 flowchart TB
@@ -85,9 +85,9 @@ A separação dos domínios considera a necessidade de manter o registro de lan�
 
 O ponto determinante para a escolha da arquitetura não foi o pico de 50 requisições por segundo. Esse volume, por si só, não justificaria uma arquitetura distribuída. O que pesou na decisão foi a necessidade de continuar registrando lançamentos mesmo quando o consolidado estiver indisponível (RNF01).
 
-Os dois serviços independentes foram estabelecidos, cada um com sua base de dados, integrados por eventos (EDA). Dessa forma, a capacidade de cada serviço pode ser ajustada conforme sua demanda, sem que seja necessário escalar toda a aplicação (RNF02 e RNF03).
+A solução prevê dois serviços independentes, cada um com sua base de dados, integrados por eventos (EDA). Dessa forma, a capacidade de cada serviço pode ser ajustada conforme sua demanda, sem que seja necessário escalar toda a aplicação (RNF02 e RNF03).
 
-Em contrapartida, teremos que lidar com a entrega dos eventos, a diferença temporária entre as bases e o monitoramento de uma aplicação distribuída. São responsabilidades que seriam mais simples em um monólito.
+Essa separação exige controles para a entrega dos eventos, a consistência entre as bases e o monitoramento da aplicação distribuída. São responsabilidades que seriam mais simples em um monólito.
 
 ```mermaid
 block-beta
@@ -120,9 +120,7 @@ block-beta
     style BC fill:#e8eef5,color:#17365d,stroke:#a8bcd0
 ```
 
-A arquitetura será implantada na AWS, na região de São Paulo (sa-east-1) com serviços gerenciados, distribuição dos recursos entre duas zonas de disponibilidade.
-
-Visão de implantação e componentes tecnológicos: [Diagrama de Deployment](diagrams/images/deployment.svg).
+A implantação prevê serviços gerenciados da AWS na região de São Paulo (sa-east-1), com recursos distribuídos entre duas zonas de disponibilidade. A visão de infraestrutura está no [Diagrama de Deployment](diagrams/images/deployment.svg).
 
 ## 4. Integração entre serviços
 
@@ -136,7 +134,7 @@ Caso o consolidado fique indisponível, os eventos pendentes poderão ser proces
 
 Existe um risco entre a gravação do lançamento e a publicação do evento. Se o lançamento for confirmado e o evento não for publicado, o saldo consolidado ficará incorreto até que a situação seja tratada.
 
-Portanto, o Transactional Outbox foi adotado. O lançamento e o evento correspondente são gravados na mesma transação. Um publicador do serviço de lançamentos lê os eventos pendentes e os envia à fila. Se a publicação falhar, o evento permanece na Outbox para nova tentativa.
+O Transactional Outbox trata esse risco ao gravar o lançamento e o evento correspondente na mesma transação. Um publicador do serviço de lançamentos lê os eventos pendentes e os envia à fila. Se a publicação falhar, o evento permanece na Outbox para nova tentativa.
 
 A solução exige uma tabela adicional e um processo de publicação, mas evita depender da disponibilidade da mensageria no momento da gravação do lançamento (RNF04).
 
@@ -181,11 +179,11 @@ A duplicidade pode ocorrer tanto na API de lançamentos quanto no consumo dos ev
 
 No consolidado, o controle será feito pelo identificador único do evento. A atualização do saldo e o registro desse identificador ocorrerão na mesma transação. Se o evento chegar novamente, não deverá produzir um novo efeito financeiro.
 
-Essa abordagem contribui para o atendimento do RNF04 (Integridade) e para a mitigação dos riscos R03 (Duplicidade Registros) e R05 (Divergência Lançamentos).
+Esses controles tratam o RNF04 e os riscos R03 e R05.
 
 ### 4.4. Consistência eventual
 
-Como não há movimentação efetiva de dinheiro neste cenário, considera-se aceitável uma pequena diferença de tempo entre o registro de um lançamento e a sua consolidação. A proposta inicial é de até 5 segundos em condições normais de operação (RNF06).
+Como a solução não movimenta dinheiro, uma pequena defasagem entre o registro e a consolidação pode ser aceitável para o negócio. A proposta inicial é de até 5 segundos em condições normais de operação (RNF06), ainda sujeita à validação com o negócio.
 
 O relatório deverá informar a data e hora da última atualização. Se houver indisponibilidade, o saldo será atualizado à medida que os eventos pendentes forem processados após a recuperação do serviço.
 
@@ -236,7 +234,7 @@ Tanto os usuários quanto os serviços terão apenas as permissões necessárias
 
 ### 5.2. Segurança das integrações
 
-Os pontos de entrada públicos são o Cognito e o API Gateway. Para protegê-los, optei por uma Web ACL regional do AWS WAF, associada ao User Pool e ao estágio da REST API. A escolha de REST API, em vez de HTTP API, está relacionada à integração direta com o WAF.
+Os pontos de entrada públicos são o Cognito e o API Gateway. Uma Web ACL regional do AWS WAF, associada ao User Pool e ao estágio da REST API, protege ambos os pontos de entrada. A escolha de REST API, em vez de HTTP API, está relacionada à integração direta com o WAF.
 
 Neste cenário, uma única Web ACL reduz o custo e o trabalho de administração. Porém, uma regra inadequada pode afetar tanto o login quanto o acesso às APIs. As regras precisam ser compatíveis com ambos e testadas antes de serem ativadas em produção.
 
@@ -286,24 +284,18 @@ O Amazon CloudWatch centralizará logs, métricas, dashboards e alertas, incluin
 | Mensagens na DLQ | Presença de eventos não processados. |
 | Consumo de recursos | Saturação de CPU, memória ou conexões. |
 
+Os indicadores atendem ao RNF08 e servem de apoio à validação das metas de desempenho e recuperação.
+
 ## 8. Estimativa de custos
 
-Para fins de estimativa, considera-se a infraestrutura AWS na região de São Paulo (sa-east-1), utilizando serviços gerenciados.
+A estimativa considera um ambiente de produção na região de São Paulo (sa-east-1), operando 24x7 (730 horas por mês). Na ausência de dados de uso real, o dimensionamento inicial considera as seguintes premissas:
 
-Premissas de dimensionamento:
-
-- Ambiente de produção operando 24x7 (730 horas/mês).
-- Duas zonas de disponibilidade.
-- Duas tasks Fargate por serviço.
-- 0,5 vCPU e 1 GB de memória por task.
-- Dois bancos PostgreSQL independentes (Multi-AZ).
-- 20 GB de armazenamento por banco.
-- Cenário inicial de 1 milhão de requisições às APIs por mês.
-- Até 100 mil requisições adicionais de autenticação por mês.
+- Duas zonas de disponibilidade e duas tasks Fargate por serviço, com 0,5 vCPU e 1 GB de memória por task.
+- Dois bancos PostgreSQL independentes (Multi-AZ), com 20 GB por banco.
+- Um milhão de requisições às APIs e até 100 mil requisições adicionais de autenticação por mês.
 - Uma Web ACL regional com 5 a 10 regras ou grupos de regras.
-- Entre 10 e 20 GB de imagens de containers no ECR.
-- Baixo volume de usuários, dentro da franquia gratuita
-  aplicável ao Amazon Cognito.
+- Entre 10 e 20 GB de imagens no ECR.
+- Volume de usuários dentro da franquia gratuita aplicável ao Cognito.
 
 | Recurso | Tecnologia | Custo mensal (USD) |
 |---|---|---:|
@@ -321,13 +313,11 @@ Premissas de dimensionamento:
 | Transferência de dados e custos complementares | AWS | 5 - 20 |
 | **Total estimado (aproximado)** | | **567 - 675** |
 
-Não estão previstos custos adicionais de licenciamento de software proprietário.
+Os maiores custos previstos estão na persistência e na infraestrutura de rede. Esses recursos merecem prioridade na revisão do dimensionamento.
 
-Os valores são referenciais, considerando preços sob demanda e premissas de dimensionamento de dezembro de 2026, sem impostos, descontos contratuais ou custos de suporte.
+Os valores são referenciais, baseados em premissas e preços sob demanda de dezembro de 2026. Não correspondem a uma cotação completa validada no AWS Pricing Calculator. Não incluem impostos, descontos contratuais, suporte, hospedagem do frontend ou funcionalidades premium de segurança. Não há previsão de custos adicionais com licenciamento proprietário.
 
-Não foram considerados custos de hospedagem do frontend ou funcionalidades premium de segurança.
-
-O dimensionamento deverá ser validado por testes de capacidade e revisto conforme o volume real de utilização.
+A estimativa deverá ser revista após os testes de capacidade e com base no consumo real.
 
 Referências:
 
@@ -338,8 +328,6 @@ Referências:
 
 ## 9. Considerações operacionais e evolução
 
-A arquitetura exigirá acompanhamento de eventos pendentes, tratamento de falhas e conciliação entre os lançamentos e o saldo consolidado pelas áreas responsáveis.
+A operação da solução exige acompanhamento dos eventos pendentes, tratamento das mensagens com falha e conciliação dos lançamentos com o saldo consolidado.
 
-Não foi considerada uma arquitetura de transição, uma vez que o desafio não apresenta um cenário de migração ou substituição de sistemas legados (greenfield).
-
-Como evolução, poderá ser considerado o atendimento a múltiplos comerciantes e a integração com outros sistemas financeiros.
+O desafio não prevê sistemas legados ou migração, portanto não há uma arquitetura de transição. O atendimento a múltiplos comerciantes e a integração com outros sistemas financeiros são possibilidades de evolução, conforme a necessidade do negócio.
