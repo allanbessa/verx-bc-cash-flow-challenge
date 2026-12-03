@@ -70,7 +70,7 @@ Não será adotado Event Sourcing, pois a manutenção do histórico dos lançam
 
 | Tecnologia escolhida | Alternativas consideradas | Justificativa |
 |---|---|---|
-| AWS - São Paulo | Azure, GCP, On-premises | Referência de infraestrutura com serviços gerenciados e região no Brasil. |
+| AWS - São Paulo | Azure, GCP, On-premises | Disponibilidade de serviços gerenciados no Brasil, flexibilidade de dimensionamento e integração entre os serviços de infraestrutura e segurança. |
 | ECS + Fargate | EC2, EKS, Lambda | Execução de containers sem gerenciamento direto de servidores ou clusters Kubernetes. |
 | RDS PostgreSQL Multi-AZ | MySQL, DynamoDB | Modelo relacional adequado aos registros financeiros, suporte a transações ACID e redundância entre zonas de disponibilidade. |
 | SQS Standard + DLQ | RabbitMQ, Kafka, SQS FIFO | Mensageria gerenciada, compatível com entrega at-least-once e consumidores idempotentes. |
@@ -82,6 +82,16 @@ Não será adotado Event Sourcing, pois a manutenção do histórico dos lançam
 | KMS + Secrets Manager | HashiCorp Vault | Gerenciamento centralizado de chaves criptográficas e credenciais. |
 | Amazon ECR | Docker Hub, Harbor | Armazenamento privado das imagens dos containers e integração nativa com ECS. |
 
+**Escolha do provedor de cloud**
+
+AWS, Azure e GCP possuem serviços gerenciados compatíveis com as necessidades da solução, além de infraestrutura disponível no Brasil.
+
+Um dos fatores considerados na escolha da AWS foi a possibilidade de utilizar instâncias de menor porte no RDS PostgreSQL sem abrir mão da configuração Multi-AZ. No Azure, a alta disponibilidade exige a utilização de uma categoria superior e, consequentemente, maior custo.
+
+O GCP apresenta alternativas competitivas, principalmente nos custos de rede. Entretanto, a integração entre o API Gateway, o WAF e os serviços de identidade e processamento da AWS mostrou-se adequada ao cenário proposto.
+
+A escolha considera o equilíbrio entre custo, segurança, disponibilidade e esforço operacional, sem necessariamente representar o menor custo de infraestrutura entre os provedores.
+
 **Trade-offs:** Dependência de serviços do provedor (vendor lock-in), custos recorrentes de infraestrutura e necessidade de conhecimento especializado em AWS.
 
 A adoção da REST API apresenta um custo superior ao da HTTP API, compensado pela integração nativa com AWS WAF.
@@ -89,6 +99,12 @@ A adoção da REST API apresenta um custo superior ao da HTTP API, compensado pe
 O compartilhamento de uma única Web ACL reduz custos e esforço administrativo, porém exige compatibilidade das regras de segurança entre os recursos protegidos.
 
 **Requisitos relacionados:** RNF01, RNF02, RNF03, RNF04, RNF05, RNF07, RNF08 e RNF09.
+
+**Referências para avaliação de custos:**
+
+- https://calculator.aws/
+- https://cloud.google.com/products/calculator
+- https://azure.microsoft.com/pt-br/pricing/calculator/
 
 ---
 
