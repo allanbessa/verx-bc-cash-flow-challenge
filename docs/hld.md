@@ -241,15 +241,11 @@ flowchart TB
 
 ### 5.1. Identidade e controle de acesso
 
-### 5.1. Identidade e controle de acesso
-
 A autenticação será centralizada pelo Amazon Cognito (User Pool), utilizando OpenID Connect (OIDC) e OAuth 2.0 para autorização de acesso às APIs.
 
 O frontend utilizará o token de acesso JWT nas requisições ao Amazon API Gateway (Regional REST API), responsável pela validação dos tokens por meio do JWT Authorizer.
 
 As permissões deverão respeitar o princípio do menor privilégio, restringindo o acesso de usuários e serviços às operações necessárias.
-
-### 5.2. Segurança das integrações
 
 ### 5.2. Segurança das integrações
 
@@ -270,8 +266,6 @@ O acesso aos serviços será realizado por meio do VPC Link V2, integrado a um A
 | Validação de entrada | Validar os dados recebidos pelas APIs. |
 
 A utilização de uma única Web ACL reduz o custo e simplifica a administração das regras de segurança. Em contrapartida, as regras deverão ser compatíveis com os dois serviços protegidos e validadas antes da aplicação em produção.
-
-### 5.3. Proteção dos dados
 
 ### 5.3. Proteção dos dados
 
