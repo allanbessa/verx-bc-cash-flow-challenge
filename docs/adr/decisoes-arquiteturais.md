@@ -72,14 +72,21 @@ Não será adotado Event Sourcing, pois a manutenção do histórico dos lançam
 |---|---|---|
 | AWS - São Paulo | Azure, GCP, On-premises | Referência de infraestrutura com serviços gerenciados e região no Brasil. |
 | ECS + Fargate | EC2, EKS, Lambda | Execução de containers sem gerenciamento direto de servidores ou clusters Kubernetes. |
-| RDS PostgreSQL | MySQL, DynamoDB | Modelo relacional adequado aos registros financeiros e suporte a transações ACID. |
+| RDS PostgreSQL Multi-AZ | MySQL, DynamoDB | Modelo relacional adequado aos registros financeiros, suporte a transações ACID e redundância entre zonas de disponibilidade. |
 | SQS Standard + DLQ | RabbitMQ, Kafka, SQS FIFO | Mensageria gerenciada, compatível com entrega at-least-once e consumidores idempotentes. |
-| API Gateway + ALB | Exposição direta, NGINX | Controle de acesso, limitação de requisições e balanceamento de carga. |
-| Cognito | Keycloak | Gerenciamento de identidade sem necessidade de infraestrutura própria. |
+| API Gateway Regional REST API | HTTP API, exposição direta | Controle de acesso, limitação de requisições e integração nativa com AWS WAF. |
+| VPC Link V2 + ALB interno | NLB, ALB público | Integração privada e balanceamento de carga, sem exposição direta dos serviços à internet. |
+| AWS WAF + Web ACL regional | Web ACLs segregadas, ausência de WAF | Proteção do Cognito e do API Gateway com política compartilhada, reduzindo custos e esforço administrativo. |
+| Cognito | Keycloak | Gerenciamento de identidade sem necessidade de infraestrutura própria, com suporte a OAuth 2.0 e OIDC. |
 | CloudWatch | Prometheus + Grafana | Integração com a infraestrutura AWS e menor esforço operacional. |
-| KMS + Secrets Manager | HashiCorp Vault | Gerenciamento centralizado de chaves e credenciais. |
+| KMS + Secrets Manager | HashiCorp Vault | Gerenciamento centralizado de chaves criptográficas e credenciais. |
+| Amazon ECR | Docker Hub, Harbor | Armazenamento privado das imagens dos containers e integração nativa com ECS. |
 
 **Trade-offs:** Dependência de serviços do provedor (vendor lock-in), custos recorrentes de infraestrutura e necessidade de conhecimento especializado em AWS.
+
+A adoção da REST API apresenta um custo superior ao da HTTP API, compensado pela integração nativa com AWS WAF.
+
+O compartilhamento de uma única Web ACL reduz custos e esforço administrativo, porém exige compatibilidade das regras de segurança entre os recursos protegidos.
 
 **Requisitos relacionados:** RNF01, RNF02, RNF03, RNF04, RNF05, RNF07, RNF08 e RNF09.
 
