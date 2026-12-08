@@ -1,4 +1,5 @@
 services:
+
   postgres-lancamentos:
     image: postgres:17
     ports:
@@ -9,6 +10,11 @@ services:
       POSTGRES_PASSWORD: cashflow
     volumes:
       - lancamentos-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashflow -d lancamentos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   postgres-consolidacao:
     image: postgres:17
@@ -20,6 +26,11 @@ services:
       POSTGRES_PASSWORD: cashflow
     volumes:
       - consolidacao-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cashflow -d consolidacao"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   elasticmq:
     image: softwaremill/elasticmq-native:1.6.16
@@ -29,6 +40,42 @@ services:
     volumes:
       - ./infra/elasticmq.conf:/opt/elasticmq.conf:ro
       - elasticmq-data:/data
+
+  lancamentos:
+    build:
+      context: ./services/lancamentos
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-lancamentos:5432/lancamentos
+      SPRING_DATASOURCE_USERNAME: cashflow
+      SPRING_DATASOURCE_PASSWORD: cashflow
+      AWS_SQS_ENDPOINT: http://elasticmq:9324
+    depends_on:
+      postgres-lancamentos:
+        condition: service_healthy
+
+  consolidacao:
+    build:
+      context: ./services/consolidacao
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-consolidacao:5432/consolidacao
+      SPRING_DATASOURCE_USERNAME: cashflow
+      SPRING_DATASOURCE_PASSWORD: cashflow
+      AWS_SQS_ENDPOINT: http://elasticmq:9324
+    depends_on:
+      postgres-consolidacao:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
 
 volumes:
   lancamentos-data:
