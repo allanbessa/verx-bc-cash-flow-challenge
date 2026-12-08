@@ -1,0 +1,230 @@
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* Cabeçalho da aplicação */
+
+.cabecalho {
+  background-color: #172c42;
+  color: white;
+  padding: 24px;
+  border-radius: 8px;
+  margin-bottom: 24px;
+}
+
+.cabecalho h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+
+.cabecalho p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+/* Painéis de operações financeiras */
+
+.painel {
+  background-color: white;
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.painel h2 {
+  margin: 0 0 20px;
+  font-size: 20px;
+}
+
+/* Formulários */
+
+.formulario,
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.formulario {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+  min-width: 140px;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background-color: white;
+  color: #1e293b;
+  height: 42px;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid #93c5fd;
+  border-color: #2563eb;
+}
+
+/* Botões */
+
+button {
+  background-color: #235a85;
+  color: white;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  min-height: 42px;
+}
+
+button:hover:not(:disabled) {
+  background-color: #19476c;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.botao-compensar {
+  background-color: white;
+  color: #b45309;
+  border: 1px solid #b45309;
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+
+.botao-compensar:hover:not(:disabled) {
+  background-color: #fffbeb;
+}
+
+/* Indicadores financeiros */
+
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.indicador {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.indicador span {
+  font-size: 14px;
+}
+
+.indicador strong {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+.credito strong {
+  color: #15803d;
+}
+
+.debito strong {
+  color: #b91c1c;
+}
+
+.saldo strong {
+  color: #235a85;
+}
+
+/* Tabela de lançamentos */
+
+.tabela-container {
+  overflow-x: auto;
+  margin-top: 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+th {
+  background-color: #f1f5f9;
+  white-space: nowrap;
+}
+
+tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+/* Mensagens da aplicação */
+
+.sucesso {
+  background-color: #f0fdf4;
+  color: #166534;
+  padding: 12px;
+  border-radius: 5px;
+}
+
+.erro {
+  background-color: #fef2f2;
+  color: #991b1b;
+  padding: 12px;
+  border-radius: 5px;
+}
+
+.observacao {
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 16px;
+}
+
+/* Adaptação para telas menores */
+
+@media (max-width: 768px) {
+  .container {
+    padding: 12px;
+  }
+
+  .painel {
+    padding: 16px;
+  }
+
+  .indicadores {
+    grid-template-columns: 1fr;
+  }
+
+  .formulario,
+  .filtros {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
