@@ -1,0 +1,5 @@
+aws:
+  sqs:
+    endpoint: ${AWS_SQS_ENDPOINT:http://localhost:9324}
+    access-key: local
+    secret-key: local

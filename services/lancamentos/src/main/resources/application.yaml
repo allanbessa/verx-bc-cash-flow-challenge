@@ -5,6 +5,9 @@ spring:
   application:
     name: lancamentos
 
+  profiles:
+    default: local
+
   datasource:
     url: jdbc:postgresql://localhost:5433/lancamentos
     username: cashflow
@@ -18,3 +21,12 @@ spring:
 
   flyway:
     enabled: true
+
+aws:
+  sqs:
+    region: sa-east-1
+    queue-name: lancamentos-eventos
+
+outbox:
+  batch-size: 100
+  poll-interval-ms: 1000

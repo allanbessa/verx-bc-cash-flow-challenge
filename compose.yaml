@@ -21,6 +21,16 @@ services:
     volumes:
       - consolidacao-data:/var/lib/postgresql/data
 
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.6.16
+    ports:
+      - "127.0.0.1:9324:9324"
+      - "127.0.0.1:9325:9325"
+    volumes:
+      - ./infra/elasticmq.conf:/opt/elasticmq.conf:ro
+      - elasticmq-data:/data
+
 volumes:
   lancamentos-data:
   consolidacao-data:
+  elasticmq-data:

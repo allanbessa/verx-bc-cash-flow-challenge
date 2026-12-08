@@ -2,11 +2,13 @@ package com.cashflow.lancamentos;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Ponto de entrada do microsserviço de lançamentos financeiros.
  */
 @SpringBootApplication
+@EnableScheduling
 public class LancamentosApplication {
 
     /**
