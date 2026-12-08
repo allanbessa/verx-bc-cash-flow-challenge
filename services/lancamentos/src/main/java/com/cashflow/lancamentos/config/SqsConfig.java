@@ -27,6 +27,8 @@ public class SqsConfig {
      * @param endpoint endereço do ElasticMQ
      * @param accessKey chave de acesso fictícia
      * @param secretKey chave secreta fictícia
+     * @param apiCallTimeout tempo limite da chamada à API
+     * @param apiCallAttemptTimeout tempo limite de cada tentativa
      * @return cliente SQS configurado para o ambiente local
      */
     @Bean
@@ -35,7 +37,9 @@ public class SqsConfig {
             @Value("${aws.sqs.region}") String region,
             @Value("${aws.sqs.endpoint}") String endpoint,
             @Value("${aws.sqs.access-key}") String accessKey,
-            @Value("${aws.sqs.secret-key}") String secretKey) {
+            @Value("${aws.sqs.secret-key}") String secretKey,
+            @Value("${aws.sqs.api-call-timeout-seconds}") long apiCallTimeout,
+            @Value("${aws.sqs.api-call-attempt-timeout-seconds}") long apiCallAttemptTimeout) {
 
         return SqsClient.builder()
                 .region(Region.of(region))
@@ -46,8 +50,8 @@ public class SqsConfig {
                         )
                 )
                 .overrideConfiguration(config -> config
-                        .apiCallTimeout(Duration.ofSeconds(5))
-                        .apiCallAttemptTimeout(Duration.ofSeconds(2)))
+                        .apiCallTimeout(Duration.ofSeconds(apiCallTimeout))
+                        .apiCallAttemptTimeout(Duration.ofSeconds(apiCallAttemptTimeout)))
                 .build();
     }
 
@@ -56,18 +60,22 @@ public class SqsConfig {
      * o mecanismo padrão de obtenção de credenciais da AWS.
      *
      * @param region região da AWS
+     * @param apiCallTimeout tempo limite da chamada à API
+     * @param apiCallAttemptTimeout tempo limite de cada tentativa
      * @return cliente SQS configurado para produção
      */
     @Bean
     @Profile("prod")
     public SqsClient sqsClientProd(
-            @Value("${aws.sqs.region}") String region) {
+            @Value("${aws.sqs.region}") String region,
+            @Value("${aws.sqs.api-call-timeout-seconds}") long apiCallTimeout,
+            @Value("${aws.sqs.api-call-attempt-timeout-seconds}") long apiCallAttemptTimeout) {
 
         return SqsClient.builder()
                 .region(Region.of(region))
                 .overrideConfiguration(config -> config
-                        .apiCallTimeout(Duration.ofSeconds(5))
-                        .apiCallAttemptTimeout(Duration.ofSeconds(2)))
+                        .apiCallTimeout(Duration.ofSeconds(apiCallTimeout))
+                        .apiCallAttemptTimeout(Duration.ofSeconds(apiCallAttemptTimeout)))
                 .build();
     }
 }

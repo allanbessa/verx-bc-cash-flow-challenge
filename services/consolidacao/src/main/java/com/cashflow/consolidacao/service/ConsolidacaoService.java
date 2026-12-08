@@ -3,6 +3,7 @@ package com.cashflow.consolidacao.service;
 import com.cashflow.consolidacao.entity.EventoProcessadoEntity;
 import com.cashflow.consolidacao.entity.SaldoDiarioEntity;
 import com.cashflow.consolidacao.model.EventoLancamentoRegistrado;
+import com.cashflow.consolidacao.model.SaldoDiarioResponse;
 import com.cashflow.consolidacao.repository.EventoProcessadoRepository;
 import com.cashflow.consolidacao.repository.SaldoDiarioRepository;
 
@@ -10,6 +11,9 @@ import jakarta.persistence.EntityManager;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Operações de consolidação financeira para assegurar
@@ -76,6 +80,26 @@ public class ConsolidacaoService {
     }
 
     /**
+     * Consulta os valores financeiros consolidados de uma data.
+     *
+     * @param dataLancamento data de referência da consolidação
+     * @return saldo financeiro diário
+     */
+    @Transactional(readOnly = true)
+    public SaldoDiarioResponse consultar(LocalDate dataLancamento) {
+
+        return saldoRepository.findById(dataLancamento)
+                .map(this::converter)
+                .orElseGet(() -> new SaldoDiarioResponse(
+                        dataLancamento,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        null
+                ));
+    }
+
+    /**
      * Verifica a compatibilidade do contrato e os dados
      * necessários para o processamento financeiro.
      *
@@ -95,8 +119,19 @@ public class ConsolidacaoService {
                 || !"LANCAMENTO_REGISTRADO".equals(evento.tipoEvento())) {
 
             throw new IllegalArgumentException(
-                    "Evento financeiro invalido ou incompatível"
+                    "Evento financeiro invalido ou incompativel"
             );
         }
+    }
+
+    private SaldoDiarioResponse converter(SaldoDiarioEntity entity) {
+
+        return new SaldoDiarioResponse(
+                entity.getDataLancamento(),
+                entity.getTotalCreditos(),
+                entity.getTotalDebitos(),
+                entity.calcularSaldo(),
+                entity.getDataAtualizacao()
+        );
     }
 }

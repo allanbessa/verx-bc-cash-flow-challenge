@@ -2,11 +2,13 @@ package com.cashflow.consolidacao;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Ponto de entrada do microsserviço de consolidação financeira.
  */
 @SpringBootApplication
+@EnableScheduling
 public class ConsolidacaoApplication {
 
     /**

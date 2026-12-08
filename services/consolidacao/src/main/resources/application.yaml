@@ -21,3 +21,10 @@ aws:
   sqs:
     region: sa-east-1
     queue-name: lancamentos-eventos
+    api-call-timeout-seconds: 20
+    api-call-attempt-timeout-seconds: 15
+
+sqs:
+  poll-interval-ms: 1000
+  batch-size: 10
+  wait-time-seconds: 10

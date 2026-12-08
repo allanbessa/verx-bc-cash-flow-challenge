@@ -17,7 +17,7 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
 
   flyway:
     enabled: true
@@ -26,6 +26,8 @@ aws:
   sqs:
     region: sa-east-1
     queue-name: lancamentos-eventos
+    api-call-timeout-seconds: 5
+    api-call-attempt-timeout-seconds: 2
 
 outbox:
   batch-size: 100
