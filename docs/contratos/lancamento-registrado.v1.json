@@ -1,0 +1,11 @@
+{
+  "idEvento": "f88e5ee8-1000-4000-8000-000000000001",
+  "tipoEvento": "LANCAMENTO_REGISTRADO",
+  "versaoEvento": 1,
+  "idLancamento": "23914103-1000-4000-8000-000000000001",
+  "tipo": "CREDITO",
+  "valor": 150.00,
+  "dataLancamento": "2026-12-08",
+  "dataCriacao": "2026-12-08T18:00:00Z",
+  "idLancamentoCompensado": null
+}

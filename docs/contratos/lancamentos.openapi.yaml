@@ -1,0 +1,150 @@
+openapi: 3.0.3
+
+info:
+  title: API de Lançamentos Financeiros
+  description: Registro, consulta e compensação de lançamentos financeiros.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8081
+    description: Ambiente local
+
+paths:
+  /lancamentos:
+    post:
+      summary: Registra um lançamento financeiro
+      operationId: cadastrarLancamento
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LancamentoRequest'
+      responses:
+        '201':
+          description: Lançamento registrado ou anteriormente existente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LancamentoResponse'
+        '400':
+          description: Dados ou chave de idempotência inválidos.
+        '409':
+          description: Chave de idempotência utilizada com dados diferentes.
+        '500':
+          description: Erro interno.
+
+    get:
+      summary: Consulta os lançamentos financeiros
+      operationId: consultarLancamentos
+      responses:
+        '200':
+          description: Lista de lançamentos registrados.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LancamentoResponse'
+        '500':
+          description: Erro interno.
+
+  /lancamentos/{idLancamento}/compensacao:
+    post:
+      summary: Compensa um lançamento financeiro
+      description: >
+        Registra um lançamento de tipo oposto, com o mesmo valor
+        e data de referência, preservando o registro original.
+      operationId: compensarLancamento
+      parameters:
+        - name: idLancamento
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Compensação registrada ou anteriormente existente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LancamentoResponse'
+        '400':
+          description: Identificador ou chave de idempotência inválidos.
+        '404':
+          description: Lançamento original não encontrado.
+        '409':
+          description: Conflito de idempotência ou compensação não permitida.
+        '500':
+          description: Erro interno.
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Identificador único da operação, que deve ser reutilizado
+        em caso de reenvio da mesma solicitação.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+        pattern: '\S'
+
+  schemas:
+    TipoLancamento:
+      type: string
+      enum:
+        - CREDITO
+        - DEBITO
+
+    LancamentoRequest:
+      type: object
+      required:
+        - tipo
+        - valor
+        - dataLancamento
+      properties:
+        tipo:
+          $ref: '#/components/schemas/TipoLancamento'
+        valor:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          multipleOf: 0.01
+          maximum: 99999999999999999.99
+          example: 150.00
+        descricao:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Venda de mercadoria
+        dataLancamento:
+          type: string
+          format: date
+          example: '2026-12-08'
+
+    LancamentoResponse:
+      allOf:
+        - $ref: '#/components/schemas/LancamentoRequest'
+        - type: object
+          required:
+            - idLancamento
+            - dataCriacao
+          properties:
+            idLancamento:
+              type: string
+              format: uuid
+            dataCriacao:
+              type: string
+              format: date-time
+            idLancamentoCompensado:
+              type: string
+              format: uuid
+              nullable: true

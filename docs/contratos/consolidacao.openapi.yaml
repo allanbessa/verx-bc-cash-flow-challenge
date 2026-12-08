@@ -1,0 +1,74 @@
+openapi: 3.0.3
+
+info:
+  title: API de Consolidação Financeira
+  description: Consulta dos valores financeiros consolidados por data.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8082
+    description: Ambiente local
+
+paths:
+  /consolidacao/{dataLancamento}:
+    get:
+      summary: Consulta o saldo financeiro diário
+      description: >
+        Retorna os totais de créditos, débitos e a diferença
+        entre esses valores para a data informada.
+        A consolidação possui consistência eventual.
+        Quando não existem valores consolidados,
+        retorna valores zerados.
+      operationId: consultarSaldoDiario
+      parameters:
+        - name: dataLancamento
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+          example: '2026-12-08'
+      responses:
+        '200':
+          description: Saldo financeiro diário.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaldoDiarioResponse'
+        '400':
+          description: Data inválida.
+        '500':
+          description: Erro interno.
+
+components:
+  schemas:
+    SaldoDiarioResponse:
+      type: object
+      required:
+        - dataLancamento
+        - totalCreditos
+        - totalDebitos
+        - saldo
+        - dataAtualizacao
+      properties:
+        dataLancamento:
+          type: string
+          format: date
+          example: '2026-12-08'
+        totalCreditos:
+          type: number
+          minimum: 0
+          example: 1000.00
+        totalDebitos:
+          type: number
+          minimum: 0
+          example: 300.00
+        saldo:
+          type: number
+          description: Diferença entre créditos e débitos.
+          example: 700.00
+        dataAtualizacao:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-08T18:00:00Z'
